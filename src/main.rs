@@ -19,11 +19,11 @@ struct Args {
     command: Option<Commands>,
 
     /// Path to the Zen application bundle
-    #[arg(long, name = "path")]
+    #[arg(long, value_name = "PATH")]
     app: Option<String>,
 
     /// Path to the folder containing profiles.ini
-    #[arg(long, name = "path2")] // <- todo: better name
+    #[arg(long, value_name = "PATH")]
     profiles_dir: Option<String>,
 
     /// Print the actions and argv that would run, without running them
@@ -72,7 +72,15 @@ fn build_app_config(
 
     let profiles_dir = match maybe_profiles_dir_path {
         Some(s) => PathBuf::from(s),
-        None => PathBuf::from("/Users/petroskitazos/Library/Application Support/zen"), // dirs::config_dir().ok_or_else(|| Error::Io(todo!()))?,
+        // macOS: ~/Library/Application Support/zen
+        None => dirs::data_dir()
+            .ok_or_else(|| {
+                Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "could not determine the user data directory",
+                ))
+            })?
+            .join("zen"),
     };
 
     Ok(App { app, profiles_dir })

@@ -129,14 +129,178 @@ Version=2
     }
 
     // -- defaults
+    fn expect_default(ini: &str, idx: Option<usize>) {
+        let (_, default_idx) = parse(ini, Path::new("/zen")).unwrap();
+
+        assert_eq!(default_idx, idx);
+    }
+
     // legacy `Default=1` on a profile is used when there is no `Install*` section
+    #[test]
+    fn legacy_default_no_install_section() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+Default=1
+";
+        expect_default(ini, Some(1))
+    }
+
     // `Install*` default wins over a legacy `Default=1` on a different profile
+    #[test]
+    fn install_default_over_legacy_default() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+Default=1
+
+[Install6ED35B3CA1B2C3D4]
+Default=Profiles/P1
+";
+        expect_default(ini, Some(0))
+    }
+
     // `Install*` default that matches no profile falls back to legacy `Default=1`
+    #[test]
+    fn unmatched_install_default_falls_back_to_legacy() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+Default=1
+
+[Install6ED35B3CA1B2C3D4]
+Default=Profiles/Gone
+";
+        expect_default(ini, Some(1))
+    }
+
     // no `Install*` section and no `Default=1` -> default index is None
+    #[test]
+    fn no_default_at_all() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+";
+        expect_default(ini, None)
+    }
+
     // several `Default=1` profiles -> the first one wins
+    #[test]
+    fn first_legacy_default_wins() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+Default=1
+
+[Profile2]
+Name=P3
+IsRelative=1
+Path=Profiles/P3
+Default=1
+";
+        expect_default(ini, Some(1))
+    }
+
     // several `Install*` sections -> the first one that has a `Default` key wins
+    #[test]
+    fn first_install_default_wins() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+
+[InstallAAAAAAAAAAAAAAAA]
+Default=Profiles/P2
+
+[InstallBBBBBBBBBBBBBBBB]
+Default=Profiles/P1
+";
+        expect_default(ini, Some(1))
+    }
+
     // `Install*` section without a `Default` key is skipped, not treated as "no default"
+    #[test]
+    fn install_without_default_key_skipped() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+
+[InstallAAAAAAAAAAAAAAAA]
+Locked=1
+
+[InstallBBBBBBBBBBBBBBBB]
+Default=Profiles/P2
+";
+        expect_default(ini, Some(1))
+    }
+
     // `Install*` default with an absolute path matches a profile with IsRelative=0
+    #[test]
+    fn absolute_install_default_matches_absolute_profile() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+
+[Profile1]
+Name=P2
+IsRelative=0
+Path=/elsewhere/P2
+
+[Install6ED35B3CA1B2C3D4]
+Default=/elsewhere/P2
+";
+        expect_default(ini, Some(1))
+    }
 
     // -- paths
     // IsRelative=0 keeps the path as-is

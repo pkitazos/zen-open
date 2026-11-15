@@ -2,6 +2,7 @@ use crate::error::{Error, Result};
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
 
+mod cmd;
 mod error;
 mod profiles;
 
@@ -73,14 +74,7 @@ fn build_app_config(
     let profiles_dir = match maybe_profiles_dir_path {
         Some(s) => PathBuf::from(s),
         // macOS: ~/Library/Application Support/zen
-        None => dirs::data_dir()
-            .ok_or_else(|| {
-                Error::Io(std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "could not determine the user data directory",
-                ))
-            })?
-            .join("zen"),
+        None => dirs::data_dir().ok_or(Error::NoDataDir)?.join("zen"),
     };
 
     Ok(App { app, profiles_dir })
@@ -92,23 +86,7 @@ fn run() -> Result<()> {
     let app = build_app_config(args.app, args.profiles_dir)?;
 
     match args.command {
-        Some(Commands::List { .. }) => {
-            let (profiles, default_idx) = profiles::load(&app.profiles_dir)?;
-            let ps = profiles
-                .into_iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    if default_idx.is_some_and(|idx| idx == i) {
-                        format!("* {}", p.name)
-                    } else {
-                        format!("  {}", p.name)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-
-            println!("{ps}")
-        }
+        Some(Commands::List { json }) => cmd::list::run(app, json)?,
         None => {
             // [ ] match on args.name
             // [ ] find profile

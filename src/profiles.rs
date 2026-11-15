@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use ini::Ini;
-
 use crate::error::{Error, Result};
+use ini::Ini;
+use serde::Serialize;
 
 // [x] locate the file
 // [x] parse it
@@ -13,7 +13,16 @@ use crate::error::{Error, Result};
 #[derive(Debug, Clone)]
 pub struct Profile {
     pub name: String,
-    pub path: PathBuf, // already resolved
+    /// already resolved
+    pub path: PathBuf,
+}
+
+#[derive(Serialize)]
+pub struct ProfileView<'a> {
+    pub name: &'a str,
+    pub path: &'a Path,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default: Option<bool>,
 }
 
 pub fn find<'a>(name: &str, profiles: &'a [Profile]) -> Result<&'a Profile> {

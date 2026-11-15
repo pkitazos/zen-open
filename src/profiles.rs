@@ -88,3 +88,71 @@ pub fn parse(text: &str, zen_dir: &Path) -> Result<(Vec<Profile>, Option<usize>)
 
     Ok((profiles, default_index))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const INI: &'static str = "\
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/abcd1234.P2
+
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/wxyz5678.Default (release)
+
+[Install6ED35B3CA1B2C3D4]
+Default=Profiles/wxyz5678.Default (release)
+Locked=1
+
+[General]
+StartWithLastProfile=1
+Version=2
+";
+
+    #[test]
+    fn default_from_install_section_only() {
+        let zen_dir = Path::new("/zen");
+
+        let (profiles, default_idx) = parse(INI, zen_dir).unwrap();
+
+        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["P1", "P2"]);
+        assert_eq!(
+            profiles[1].path,
+            PathBuf::from("/zen/Profiles/wxyz5678.Default (release)")
+        );
+        assert_eq!(default_idx, Some(1));
+    }
+
+    // -- defaults
+    // legacy `Default=1` on a profile is used when there is no `Install*` section
+    // `Install*` default wins over a legacy `Default=1` on a different profile
+    // `Install*` default that matches no profile falls back to legacy `Default=1`
+    // no `Install*` section and no `Default=1` -> default index is None
+    // several `Default=1` profiles -> the first one wins
+    // several `Install*` sections -> the first one that has a `Default` key wins
+    // `Install*` section without a `Default` key is skipped, not treated as "no default"
+    // `Install*` default with an absolute path matches a profile with IsRelative=0
+
+    // -- paths
+    // IsRelative=0 keeps the path as-is
+    // missing IsRelative is treated as absolute
+
+    // -- robustness
+    // profile missing Name or Path is skipped
+    // sections other than Profile*/Install* are ignored
+    // backslashes and surrounding quotes in Name/Path are kept verbatim
+    // empty input -> no profiles, no default
+    // malformed ini -> Error::MalformedIni
+
+    // -- find
+    // matches a name case-insensitively ("p1" finds "P1")
+    // unknown name -> Error::UnknownProfile listing all available names
+
+    // -- load
+    // missing profiles.ini -> Error::IniNotFound with the expected path
+}

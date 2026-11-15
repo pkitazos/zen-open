@@ -113,14 +113,26 @@ StartWithLastProfile=1
 Version=2
 ";
 
+    const ZEN_DIR: &str = "/zen";
+
+    fn parse_ok(ini: &str) -> (Vec<Profile>, Option<usize>) {
+        parse(ini, Path::new(ZEN_DIR)).unwrap()
+    }
+
+    fn expect_default(ini: &str, idx: Option<usize>) {
+        let (_, default_idx) = parse_ok(ini);
+        assert_eq!(default_idx, idx);
+    }
+
+    fn names(profiles: &[Profile]) -> Vec<&str> {
+        profiles.iter().map(|p| p.name.as_str()).collect()
+    }
+
     #[test]
     fn default_from_install_section_only() {
-        let zen_dir = Path::new("/zen");
+        let (profiles, default_idx) = parse_ok(INI);
 
-        let (profiles, default_idx) = parse(INI, zen_dir).unwrap();
-
-        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["P2", "P1"]);
+        assert_eq!(names(&profiles), ["P2", "P1"]);
         assert_eq!(
             profiles[1].path,
             PathBuf::from("/zen/Profiles/wxyz5678.Default (release)")
@@ -129,12 +141,6 @@ Version=2
     }
 
     // -- defaults
-    fn expect_default(ini: &str, idx: Option<usize>) {
-        let (_, default_idx) = parse(ini, Path::new("/zen")).unwrap();
-
-        assert_eq!(default_idx, idx);
-    }
-
     // legacy `Default=1` on a profile is used when there is no `Install*` section
     #[test]
     fn legacy_default_no_install_section() {
@@ -312,7 +318,7 @@ Name=P1
 IsRelative=0
 Path=Profiles/P1
 ";
-        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(ini);
 
         assert_eq!(profiles[0].path, Path::new("Profiles/P1"));
     }
@@ -325,7 +331,7 @@ Path=Profiles/P1
 Name=P1
 Path=Profiles/P1
 ";
-        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(ini);
 
         assert_eq!(profiles[0].path, Path::new("Profiles/P1"));
     }
@@ -353,9 +359,9 @@ IsRelative=1
     // profile missing Name or Path is skipped
     #[test]
     fn skip_invalid_profiles() {
-        let (profiles, _) = parse(BROKEN_INI, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(BROKEN_INI);
 
-        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
+        let names = names(&profiles);
         assert!(names.contains(&"P1"));
         assert!(!names.contains(&"NoPath"));
         assert!(!profiles.iter().any(|p| p.path.ends_with("pqrs4321.NoName")));
@@ -364,9 +370,9 @@ IsRelative=1
     // sections other than Profile*/Install* are ignored
     #[test]
     fn ignore_non_profile_sections() {
-        let (profiles, _) = parse(BROKEN_INI, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(BROKEN_INI);
 
-        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
+        let names = names(&profiles);
         assert!(!names.contains(&"Ghost"));
     }
 
@@ -379,7 +385,7 @@ Name="P some N"
 Path=C:\Users\me\P2
 "#;
 
-        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(ini);
 
         assert_eq!(profiles[0].name, r#""P some N""#);
         assert_eq!(profiles[0].path, Path::new(r"C:\Users\me\P2"));
@@ -388,7 +394,7 @@ Path=C:\Users\me\P2
     // empty input -> no profiles, no default
     #[test]
     fn empty_ini() {
-        let (profiles, default_idx) = parse("", Path::new("/zen")).unwrap();
+        let (profiles, default_idx) = parse_ok("");
 
         assert!(profiles.is_empty());
         assert_eq!(default_idx, None)
@@ -406,7 +412,7 @@ Path=C:\Users\me\P2
     // matches a name case-insensitively ("p1" finds "P1")
     #[test]
     fn find_case_insensitive() {
-        let (profiles, _) = parse(INI, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(INI);
 
         assert_eq!(find("p1", &profiles).unwrap().name, "P1");
         assert_eq!(find("P1", &profiles).unwrap().name, "P1");
@@ -415,7 +421,7 @@ Path=C:\Users\me\P2
     // unknown name -> Error::UnknownProfile listing all available names
     #[test]
     fn find_unknown_lists_available() {
-        let (profiles, _) = parse(INI, Path::new("/zen")).unwrap();
+        let (profiles, _) = parse_ok(INI);
 
         assert!(matches!(
             find("P3", &profiles).unwrap_err(),

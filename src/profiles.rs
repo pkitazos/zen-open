@@ -120,7 +120,7 @@ Version=2
         let (profiles, default_idx) = parse(INI, zen_dir).unwrap();
 
         let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["P1", "P2"]);
+        assert_eq!(names, ["P2", "P1"]);
         assert_eq!(
             profiles[1].path,
             PathBuf::from("/zen/Profiles/wxyz5678.Default (release)")
@@ -140,19 +140,133 @@ Version=2
 
     // -- paths
     // IsRelative=0 keeps the path as-is
-    // missing IsRelative is treated as absolute
+    #[test]
+    fn absolute_path_kept_as_is() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=0
+Path=Profiles/P1
+";
+        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+
+        assert_eq!(profiles[0].path, Path::new("Profiles/P1"));
+    }
+
+    // missing IsRelative is treated as absolute (also keep as is)
+    #[test]
+    fn missing_is_relative_treated_as_absolute() {
+        let ini = "\
+[Profile0]
+Name=P1
+Path=Profiles/P1
+";
+        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+
+        assert_eq!(profiles[0].path, Path::new("Profiles/P1"));
+    }
 
     // -- robustness
+    const BROKEN_INI: &str = "\
+[General]
+Name=Ghost
+Path=Profiles/ghost
+
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/wxyz5678.P1
+
+[Profile1]
+IsRelative=1
+Path=Profiles/pqrs4321.NoName
+
+[Profile2]
+Name=NoPath
+IsRelative=1
+";
+
     // profile missing Name or Path is skipped
+    #[test]
+    fn skip_invalid_profiles() {
+        let (profiles, _) = parse(BROKEN_INI, Path::new("/zen")).unwrap();
+
+        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
+        assert!(names.contains(&"P1"));
+        assert!(!names.contains(&"NoPath"));
+        assert!(!profiles.iter().any(|p| p.path.ends_with("pqrs4321.NoName")));
+    }
+
     // sections other than Profile*/Install* are ignored
+    #[test]
+    fn ignore_non_profile_sections() {
+        let (profiles, _) = parse(BROKEN_INI, Path::new("/zen")).unwrap();
+
+        let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
+        assert!(!names.contains(&"Ghost"));
+    }
+
     // backslashes and surrounding quotes in Name/Path are kept verbatim
+    #[test]
+    fn quotes_and_backslashes_kept_verbatim() {
+        let ini = r#"
+[Profile2]
+Name="P some N"
+Path=C:\Users\me\P2
+"#;
+
+        let (profiles, _) = parse(ini, Path::new("/zen")).unwrap();
+
+        assert_eq!(profiles[0].name, r#""P some N""#);
+        assert_eq!(profiles[0].path, Path::new(r"C:\Users\me\P2"));
+    }
+
     // empty input -> no profiles, no default
+    #[test]
+    fn empty_ini() {
+        let (profiles, default_idx) = parse("", Path::new("/zen")).unwrap();
+
+        assert!(profiles.is_empty());
+        assert_eq!(default_idx, None)
+    }
+
     // malformed ini -> Error::MalformedIni
+    #[test]
+    fn malformed_ini() {
+        let res = parse("bli blo", Path::new("/zen"));
+
+        assert!(matches!(res.unwrap_err(), Error::MalformedIni(_)));
+    }
 
     // -- find
     // matches a name case-insensitively ("p1" finds "P1")
+    #[test]
+    fn find_case_insensitive() {
+        let (profiles, _) = parse(INI, Path::new("/zen")).unwrap();
+
+        assert_eq!(find("p1", &profiles).unwrap().name, "P1");
+        assert_eq!(find("P1", &profiles).unwrap().name, "P1");
+    }
+
     // unknown name -> Error::UnknownProfile listing all available names
+    #[test]
+    fn find_unknown_lists_available() {
+        let (profiles, _) = parse(INI, Path::new("/zen")).unwrap();
+
+        assert!(matches!(
+            find("P3", &profiles).unwrap_err(),
+            Error::UnknownProfile { name, available } if name == "P3" && available == ["P2", "P1"]
+        ));
+    }
 
     // -- load
     // missing profiles.ini -> Error::IniNotFound with the expected path
+    #[test]
+    fn missing_ini() {
+        let zen_dir = Path::new("/bli/blo/bla");
+
+        let err = load(zen_dir).unwrap_err();
+
+        assert!(matches!(err, Error::IniNotFound(p) if p == zen_dir.join("profiles.ini")));
+    }
 }

@@ -1,4 +1,4 @@
-use std::{ffi::OsString, path::Path, process::Command};
+use std::{path::Path, process::Command};
 
 use crate::profiles::Profile;
 

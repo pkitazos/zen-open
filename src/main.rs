@@ -1,9 +1,13 @@
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    profiles::find,
+};
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
 
 mod cmd;
 mod error;
+mod launch;
 mod profiles;
 
 /// Opening and switching between Zen instances
@@ -13,18 +17,18 @@ struct Args {
     /// Profile name
     name: Option<String>, // ! this can't be required!
 
-    /// URL to open (optional)
-    url: Option<String>,
+    /// URLs to open (optional)
+    url: Vec<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
 
     /// Path to the Zen application bundle
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, global = true, value_name = "PATH", env = "ZEN_APP")]
     app: Option<String>,
 
     /// Path to the folder containing profiles.ini
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, global = true, value_name = "PATH", env = "ZEN_PROFILES_DIR")]
     profiles_dir: Option<String>,
 
     /// Print the actions and argv that would run, without running them
@@ -46,9 +50,9 @@ enum Commands {
     },
 }
 
-struct App {
-    app: PathBuf,
-    profiles_dir: PathBuf,
+pub struct App {
+    pub app: PathBuf,
+    pub profiles_dir: PathBuf,
 }
 
 fn main() -> ExitCode {
@@ -86,16 +90,54 @@ fn run() -> Result<()> {
     let app = build_app_config(args.app, args.profiles_dir)?;
 
     match args.command {
-        Some(Commands::List { json }) => cmd::list::run(app, json)?,
-        None => {
-            // [ ] match on args.name
-            // [ ] find profile
-            // [ ] report
-            match &args.url {
-                Some(url) => println!("Opening {} in {:?}", url, args.name),
-                None => println!("Opening {:?}", args.name),
-            }
+        Some(Commands::List { json }) => {
+            cmd::list::run(app, json)?;
+            Ok(())
         }
+        None => {
+            ensure_app_exists(&app)?;
+
+            match &args.name {
+                Some(name) => {
+                    let (ps, _) = profiles::load(&app.profiles_dir)?;
+                    let p = find(name, &ps)?;
+
+                    let mut cmd = launch::build_argv(&app.app, p, &args.url);
+                    if args.dry_run {
+                        let line = std::iter::once(cmd.get_program())
+                            .chain(cmd.get_args())
+                            .map(|s| format!("{s:?}"))
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        eprintln!("{line}");
+                    } else {
+                        let out = cmd.output()?;
+                        if !out.status.success() {
+                            return Err(Error::LaunchFailed(
+                                String::from_utf8_lossy(&out.stderr).trim().to_string(),
+                            ));
+                        }
+
+                        if args.verbose {
+                            match args.url.as_slice() {
+                                [] => eprintln!("Opening {}", p.name),
+                                [url] => eprintln!("Opening {url} in {}", p.name),
+                                urls => eprintln!("Opening {} URLs in {}", urls.len(), p.name),
+                            }
+                        }
+                    }
+                }
+                // todo: fall back to the default profile when none is given
+                None => return Err(Error::NoProfile),
+            }
+            Ok(())
+        }
+    }
+}
+
+fn ensure_app_exists(app: &App) -> Result<()> {
+    if !app.app.is_dir() {
+        return Err(Error::ZenNotFound(app.app.to_owned()));
     }
     Ok(())
 }

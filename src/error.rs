@@ -8,6 +8,9 @@ pub enum Error {
         available: Vec<String>,
     },
 
+    #[error("no profile given. Usage: zen-open <profile> [URL...] or zen-open list")]
+    NoProfile,
+
     #[error("Zen not found at {0}")]
     ZenNotFound(PathBuf),
 
@@ -36,7 +39,7 @@ pub enum Error {
 impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
-            Error::UnknownProfile { .. } => 2,
+            Error::UnknownProfile { .. } | Error::NoProfile => 2,
             Error::ZenNotFound(_) | Error::IniNotFound(_) => 3,
             Error::HandoverFailed(_) => 4,
             Error::MalformedIni(_)

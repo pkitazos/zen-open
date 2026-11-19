@@ -20,6 +20,9 @@ pub enum Error {
     #[error("profile '{0}' is running but focus or URL handover failed")]
     HandoverFailed(String),
 
+    #[error("failed to launch Zen: {0}")]
+    LaunchFailed(String),
+
     #[error("could not determine the user data directory")]
     NoDataDir,
 
@@ -36,7 +39,11 @@ impl Error {
             Error::UnknownProfile { .. } => 2,
             Error::ZenNotFound(_) | Error::IniNotFound(_) => 3,
             Error::HandoverFailed(_) => 4,
-            Error::MalformedIni(_) | Error::Io(_) | Error::Json(_) | Error::NoDataDir => 1,
+            Error::MalformedIni(_)
+            | Error::Io(_)
+            | Error::Json(_)
+            | Error::NoDataDir
+            | Error::LaunchFailed(_) => 1,
         }
     }
 }

@@ -1,13 +1,16 @@
-use std::{path::Path, process::Command};
+use std::{ffi::OsString, process::Command};
 
 use crate::profiles::Profile;
 
-pub fn build_argv(app_path: &Path, profile: &Profile, urls: &[String]) -> Command {
-    let mut cmd = Command::new("open");
-    cmd.arg("-n");
-    cmd.arg("-a");
-    cmd.arg(app_path);
-    cmd.arg("--args");
+#[derive(Debug, Clone)]
+pub struct ZenCmd {
+    pub program: OsString,
+    pub args: Vec<OsString>,
+}
+
+pub fn build_argv(zen: &ZenCmd, profile: &Profile, urls: &[String]) -> Command {
+    let mut cmd = Command::new(&zen.program);
+    cmd.args(&zen.args);
     cmd.arg("-P");
     cmd.arg(&profile.name);
     cmd.args(urls);
@@ -19,6 +22,14 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    // a non-empty prefix, so the tests check it comes before `-P`
+    fn zen_cmd() -> ZenCmd {
+        ZenCmd {
+            program: "flatpak".into(),
+            args: vec!["run".into(), "app.zen_browser.zen".into()],
+        }
+    }
+
     #[test]
     fn build_argv_with_urls() {
         let profile = Profile {
@@ -27,17 +38,15 @@ mod tests {
         };
         let urls = vec!["https://a.com".to_string(), "https://b.com".to_string()];
 
-        let cmd = build_argv(Path::new("/Applications/Zen.app"), &profile, &urls);
+        let cmd = build_argv(&zen_cmd(), &profile, &urls);
 
-        assert_eq!(cmd.get_program(), "open");
+        assert_eq!(cmd.get_program(), "flatpak");
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(
             args,
             [
-                "-n",
-                "-a",
-                "/Applications/Zen.app",
-                "--args",
+                "run",
+                "app.zen_browser.zen",
                 "-P",
                 "P2",
                 "https://a.com",
@@ -53,13 +62,10 @@ mod tests {
             path: PathBuf::from("/zen/Profiles/abcd1234.P2"),
         };
 
-        let cmd = build_argv(Path::new("/Applications/Zen.app"), &profile, &[]);
+        let cmd = build_argv(&zen_cmd(), &profile, &[]);
 
         let args: Vec<_> = cmd.get_args().collect();
-        assert_eq!(
-            args,
-            ["-n", "-a", "/Applications/Zen.app", "--args", "-P", "P2"]
-        );
+        assert_eq!(args, ["run", "app.zen_browser.zen", "-P", "P2"]);
     }
 
     #[test]
@@ -69,10 +75,10 @@ mod tests {
             path: PathBuf::from("/zen/Profiles/wxyz5678.Default (release)"),
         };
 
-        let cmd = build_argv(Path::new("/Applications/Zen.app"), &profile, &[]);
+        let cmd = build_argv(&zen_cmd(), &profile, &[]);
 
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args.last().unwrap(), &"Default (release)");
-        assert_eq!(args.len(), 6);
+        assert_eq!(args.len(), 4);
     }
 }

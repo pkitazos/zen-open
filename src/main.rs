@@ -1,5 +1,6 @@
 use crate::{
     error::{Error, Result},
+    launch::ZenCmd,
     profiles::find,
 };
 use clap::{Parser, Subcommand};
@@ -52,6 +53,7 @@ enum Commands {
 
 pub struct App {
     pub app: PathBuf,
+    pub zen: ZenCmd,
     pub profiles_dir: PathBuf,
 }
 
@@ -81,12 +83,23 @@ fn build_app_config(
         None => dirs::data_dir().ok_or(Error::NoDataDir)?.join("zen"),
     };
 
-    Ok(App { app, profiles_dir })
+    let zen = ZenCmd {
+        program: "open".into(),
+        args: vec!["-n".into(), "-a".into(), (&app).into(), "--args".into()],
+    };
+
+    Ok(App {
+        app,
+        zen,
+        profiles_dir,
+    })
 }
 
 fn run() -> Result<()> {
     let args = Args::parse();
 
+    // - [ ] figure out OS
+    // - [ ] build corresponding command
     let app = build_app_config(args.app, args.profiles_dir)?;
 
     match args.command {
@@ -102,7 +115,7 @@ fn run() -> Result<()> {
                     let (ps, _) = profiles::load(&app.profiles_dir)?;
                     let p = find(name, &ps)?;
 
-                    let mut cmd = launch::build_argv(&app.app, p, &args.url);
+                    let mut cmd = launch::build_argv(&app.zen, p, &args.url);
                     if args.dry_run {
                         let line = std::iter::once(cmd.get_program())
                             .chain(cmd.get_args())

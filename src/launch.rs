@@ -1,11 +1,25 @@
 use std::{ffi::OsString, process::Command};
 
+use crate::error::{Error, Result};
 use crate::profiles::Profile;
 
 #[derive(Debug, Clone)]
 pub struct ZenCmd {
     pub program: OsString,
     pub args: Vec<OsString>,
+}
+
+impl ZenCmd {
+    pub fn parse(s: &str) -> Result<Self> {
+        match shlex::split(s).as_deref() {
+            None => Err(Error::InvalidZenCmd(format!("invalid string: {s:?}"))),
+            Some([]) => Err(Error::InvalidZenCmd("empty command".into())),
+            Some([program, args @ ..]) => Ok(ZenCmd {
+                program: program.into(),
+                args: args.iter().map(Into::into).collect(),
+            }),
+        }
+    }
 }
 
 pub fn build_argv(zen: &ZenCmd, profile: &Profile, urls: &[String]) -> Command {

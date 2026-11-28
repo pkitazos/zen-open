@@ -3,17 +3,20 @@ use crate::{
     launch::ZenCmd,
     profiles::find,
 };
+
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
 
 mod cmd;
 mod error;
 mod launch;
+mod platform;
 mod profiles;
 
 /// Opening and switching between Zen instances
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
+// todo: mention env-var only
 struct Args {
     /// Profile name
     name: Option<String>, // ! this can't be required!
@@ -23,10 +26,6 @@ struct Args {
 
     #[command(subcommand)]
     command: Option<Commands>,
-
-    /// Path to the Zen application bundle
-    #[arg(long, global = true, value_name = "PATH", env = "ZEN_APP")]
-    app: Option<String>,
 
     /// Path to the folder containing profiles.ini
     #[arg(long, global = true, value_name = "PATH", env = "ZEN_PROFILES_DIR")]
@@ -51,12 +50,6 @@ enum Commands {
     },
 }
 
-pub struct App {
-    pub app: PathBuf,
-    pub zen: ZenCmd,
-    pub profiles_dir: PathBuf,
-}
-
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -67,55 +60,40 @@ fn main() -> ExitCode {
     }
 }
 
-fn build_app_config(
-    maybe_app_path: Option<String>,
-    maybe_profiles_dir_path: Option<String>,
-) -> Result<App> {
-    let app = match maybe_app_path {
-        Some(s) => PathBuf::from(s),
-        // todo: make this OS agnostict
-        None => PathBuf::from("/Applications/Zen.app"),
-    };
-
-    let profiles_dir = match maybe_profiles_dir_path {
-        Some(s) => PathBuf::from(s),
-        // macOS: ~/Library/Application Support/zen
-        None => dirs::data_dir().ok_or(Error::NoDataDir)?.join("zen"),
-    };
-
-    let zen = ZenCmd {
-        program: "open".into(),
-        args: vec!["-n".into(), "-a".into(), (&app).into(), "--args".into()],
-    };
-
-    Ok(App {
-        app,
-        zen,
-        profiles_dir,
-    })
+fn resolve_zen_cmd() -> Result<ZenCmd> {
+    match std::env::var_os("ZEN_CMD").filter(|s| !s.is_empty()) {
+        Some(s) => {
+            let s = s
+                .to_str()
+                .ok_or_else(|| Error::InvalidZenCmd("not valid UTF-8".into()))?;
+            ZenCmd::parse(s)
+        }
+        None => platform::default_zen_cmd(),
+    }
 }
 
 fn run() -> Result<()> {
     let args = Args::parse();
 
-    // - [ ] figure out OS
-    // - [ ] build corresponding command
-    let app = build_app_config(args.app, args.profiles_dir)?;
+    let profiles_dir = match &args.profiles_dir {
+        Some(s) => PathBuf::from(s),
+        None => platform::default_profiles_dir()?,
+    };
 
     match args.command {
         Some(Commands::List { json }) => {
-            cmd::list::run(app, json)?;
+            cmd::list::run(&profiles_dir, json)?;
             Ok(())
         }
         None => {
-            ensure_app_exists(&app)?;
-
             match &args.name {
                 Some(name) => {
-                    let (ps, _) = profiles::load(&app.profiles_dir)?;
+                    let (ps, _) = profiles::load(&profiles_dir)?;
                     let p = find(name, &ps)?;
 
-                    let mut cmd = launch::build_argv(&app.zen, p, &args.url);
+                    let zen = resolve_zen_cmd()?;
+                    let mut cmd = launch::build_argv(&zen, p, &args.url);
+
                     if args.dry_run {
                         let line = std::iter::once(cmd.get_program())
                             .chain(cmd.get_args())
@@ -146,11 +124,4 @@ fn run() -> Result<()> {
             Ok(())
         }
     }
-}
-
-fn ensure_app_exists(app: &App) -> Result<()> {
-    if !app.app.is_dir() {
-        return Err(Error::ZenNotFound(app.app.to_owned()));
-    }
-    Ok(())
 }

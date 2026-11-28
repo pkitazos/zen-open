@@ -1,9 +1,10 @@
-use crate::error::Result;
-use crate::profiles::{Profile, ProfileView};
-use crate::{App, profiles};
+use std::path::Path;
 
-pub fn run(app: App, json: bool) -> Result<()> {
-    let (profiles, default_idx) = profiles::load(&app.profiles_dir)?;
+use crate::error::Result;
+use crate::profiles::{self, Profile, ProfileView};
+
+pub fn run(profiles_dir: &Path, json: bool) -> Result<()> {
+    let (profiles, default_idx) = profiles::load(profiles_dir)?;
     let ps: Vec<_> = profiles.iter().enumerate().collect();
 
     if json {

@@ -1,5 +1,8 @@
 use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
+use std::process::{Command, Stdio};
+
 use crate::{
     error::{Error, Result},
     launch::ZenCmd,
@@ -109,11 +112,16 @@ fn native_check(home: &Path) -> Result<Option<Install>> {
 
 #[cfg(target_os = "linux")]
 fn flatpak_check(home: &Path) -> Result<Option<Install>> {
-    if which::which("flatpak").is_err() {
-        return Ok(None); // ! flatpak not installed
-    }
+    let installed = Command::new("flatpak")
+        .args(["info", "app.zen_browser.zen"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
 
-    // todo: check that `app.zen_browser.zen` exists (return Ok(None) if not)
+    if !installed {
+        return Ok(None); // ! Zen flatpak not installed
+    }
 
     let profiles_dir = home.join(".var/app/app.zen_browser.zen/.zen");
     if !profiles_dir.join("profiles.ini").is_file() {

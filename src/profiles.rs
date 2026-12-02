@@ -345,6 +345,30 @@ Path=Profiles/P1
         assert_eq!(profiles[0].path, Path::new("Profiles/P1"));
     }
 
+    // relative paths need no prefix
+    #[test]
+    fn relative_paths_without_profiles_prefix() {
+        let ini = "\
+[Profile0]
+Name=P1
+IsRelative=1
+Path=abcd1234.P1
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=wxyz5678.P2
+
+[Install6ED35B3CA1B2C3D4]
+Default=wxyz5678.P2
+";
+        let (profiles, default_idx) = parse_ok(ini);
+
+        assert_eq!(profiles[0].path, Path::new("/zen/abcd1234.P1"));
+        assert_eq!(profiles[1].path, Path::new("/zen/wxyz5678.P2"));
+        assert_eq!(default_idx, Some(1));
+    }
+
     // -- robustness
     const BROKEN_INI: &str = "\
 [General]

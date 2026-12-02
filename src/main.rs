@@ -16,7 +16,7 @@ mod profiles;
 /// Opening and switching between Zen instances
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
-// todo: mention env-var only
+// todo: mention env-vars
 struct Args {
     /// Profile name
     name: Option<String>, // ! this can't be required!
@@ -26,10 +26,6 @@ struct Args {
 
     #[command(subcommand)]
     command: Option<Commands>,
-
-    /// Path to the folder containing profiles.ini
-    #[arg(long, global = true, value_name = "PATH", env = "ZEN_PROFILES_DIR")]
-    profiles_dir: Option<String>,
 
     /// Print the actions and argv that would run, without running them
     #[arg(long)]
@@ -60,39 +56,39 @@ fn main() -> ExitCode {
     }
 }
 
-fn resolve_zen_cmd() -> Result<ZenCmd> {
-    match std::env::var_os("ZEN_CMD").filter(|s| !s.is_empty()) {
-        Some(s) => {
-            let s = s
-                .to_str()
-                .ok_or_else(|| Error::InvalidZenCmd("not valid UTF-8".into()))?;
-            ZenCmd::parse(s)
-        }
-        None => platform::default_zen_cmd(),
-    }
+fn get_zen_cmd() -> Result<Option<ZenCmd>> {
+    std::env::var_os("ZEN_CMD")
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.to_str()
+                .ok_or_else(|| Error::InvalidZenCmd("not valid UTF-8".into()))
+                .and_then(ZenCmd::try_from)
+        })
+        .transpose()
+}
+
+fn get_profiles_dir() -> Option<PathBuf> {
+    std::env::var_os("ZEN_PROFILES_DIR")
+        .filter(|s| !s.is_empty())
+        .map(|s| PathBuf::from(s))
 }
 
 fn run() -> Result<()> {
     let args = Args::parse();
 
-    let profiles_dir = match &args.profiles_dir {
-        Some(s) => PathBuf::from(s),
-        None => platform::default_profiles_dir()?,
-    };
+    let cmd = get_zen_cmd()?;
+    let dir = get_profiles_dir();
+
+    let z = platform::resolve(cmd, dir)?;
 
     match args.command {
-        Some(Commands::List { json }) => {
-            cmd::list::run(&profiles_dir, json)?;
-            Ok(())
-        }
+        Some(Commands::List { json }) => cmd::list::run(&z.profiles_dir, json),
         None => {
             match &args.name {
                 Some(name) => {
-                    let (ps, _) = profiles::load(&profiles_dir)?;
-                    let p = find(name, &ps)?;
+                    let p = profiles::load(&z.profiles_dir).and_then(|(ps, _)| find(name, ps))?;
 
-                    let zen = resolve_zen_cmd()?;
-                    let mut cmd = launch::build_argv(&zen, p, &args.url);
+                    let mut cmd = launch::build_argv(&z.cmd, &p, &args.url);
 
                     if args.dry_run {
                         let line = std::iter::once(cmd.get_program())

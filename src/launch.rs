@@ -1,6 +1,6 @@
 use std::{ffi::OsString, process::Command};
 
-use crate::error::{Error, Result};
+use crate::error::Error;
 use crate::profiles::Profile;
 
 #[derive(Debug, Clone)]
@@ -9,8 +9,10 @@ pub struct ZenCmd {
     pub args: Vec<OsString>,
 }
 
-impl ZenCmd {
-    pub fn parse(s: &str) -> Result<Self> {
+impl TryFrom<&str> for ZenCmd {
+    type Error = Error;
+
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
         match shlex::split(s).as_deref() {
             None => Err(Error::InvalidZenCmd(format!("invalid string: {s:?}"))),
             Some([]) => Err(Error::InvalidZenCmd("empty command".into())),
@@ -22,9 +24,16 @@ impl ZenCmd {
     }
 }
 
+impl From<&ZenCmd> for Command {
+    fn from(z: &ZenCmd) -> Self {
+        let mut cmd = Command::new(&z.program);
+        cmd.args(&z.args);
+        cmd
+    }
+}
+
 pub fn build_argv(zen: &ZenCmd, profile: &Profile, urls: &[String]) -> Command {
-    let mut cmd = Command::new(&zen.program);
-    cmd.args(&zen.args);
+    let mut cmd: Command = zen.into();
     cmd.arg("-P");
     cmd.arg(&profile.name);
     cmd.args(urls);

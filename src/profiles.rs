@@ -25,14 +25,17 @@ pub struct ProfileView<'a> {
     pub default: Option<bool>,
 }
 
-pub fn find<'a>(name: &str, profiles: &'a [Profile]) -> Result<&'a Profile> {
-    profiles
+pub fn find(name: &str, mut profiles: Vec<Profile>) -> Result<Profile> {
+    match profiles
         .iter()
-        .find(|p| p.name.eq_ignore_ascii_case(name))
-        .ok_or_else(|| Error::UnknownProfile {
+        .position(|p| p.name.eq_ignore_ascii_case(name))
+    {
+        Some(idx) => Ok(profiles.swap_remove(idx)),
+        None => Err(Error::UnknownProfile {
             name: name.to_string(),
-            available: profiles.iter().map(|p| p.name.clone()).collect(),
-        })
+            available: profiles.into_iter().map(|p| p.name).collect(),
+        }),
+    }
 }
 
 pub fn load(zen_dir: &Path) -> Result<(Vec<Profile>, Option<usize>)> {
@@ -447,8 +450,8 @@ Path=C:\Users\me\P2
     fn find_case_insensitive() {
         let (profiles, _) = parse_ok(INI);
 
-        assert_eq!(find("p1", &profiles).unwrap().name, "P1");
-        assert_eq!(find("P1", &profiles).unwrap().name, "P1");
+        assert_eq!(find("p1", profiles.clone()).unwrap().name, "P1");
+        assert_eq!(find("P1", profiles).unwrap().name, "P1");
     }
 
     // unknown name -> Error::UnknownProfile listing all available names
@@ -457,7 +460,7 @@ Path=C:\Users\me\P2
         let (profiles, _) = parse_ok(INI);
 
         assert!(matches!(
-            find("P3", &profiles).unwrap_err(),
+            find("P3", profiles).unwrap_err(),
             Error::UnknownProfile { name, available } if name == "P3" && available == ["P2", "P1"]
         ));
     }

@@ -1,4 +1,4 @@
-use std::{io, path::PathBuf};
+use std::{ffi::OsString, io, path::PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -11,11 +11,17 @@ pub enum Error {
     #[error("no profile given. Usage: zen-open <profile> [URL...] or zen-open list")]
     NoProfile,
 
-    #[error("Zen not found at {0}")]
-    ZenNotFound(PathBuf),
-
     #[error("invalid ZEN_CMD: {0}")]
     InvalidZenCmd(String),
+
+    #[error("{missing} is not set: ZEN_CMD and ZEN_PROFILES_DIR must be set together")]
+    PartialOverride { missing: &'static str },
+
+    #[error("ZEN_CMD program {0:?} not found")]
+    CommandNotFound(OsString),
+
+    #[error("no Zen install found. Set ZEN_CMD and ZEN_PROFILES_DIR to point zen-open at one")]
+    NoInstallFound,
 
     #[error("profiles.ini not found at {0}")]
     IniNotFound(PathBuf),
@@ -42,14 +48,20 @@ pub enum Error {
 impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
-            Error::UnknownProfile { .. } | Error::NoProfile | Error::InvalidZenCmd(_) => 2,
-            Error::ZenNotFound(_) | Error::IniNotFound(_) => 3,
-            Error::HandoverFailed(_) => 4,
             Error::MalformedIni(_)
             | Error::Io(_)
             | Error::Json(_)
             | Error::NoDataDir
             | Error::LaunchFailed(_) => 1,
+
+            Error::UnknownProfile { .. }
+            | Error::NoProfile
+            | Error::InvalidZenCmd(_)
+            | Error::PartialOverride { .. } => 2,
+
+            Error::CommandNotFound(_) | Error::NoInstallFound | Error::IniNotFound(_) => 3,
+
+            Error::HandoverFailed(_) => 4,
         }
     }
 }

@@ -5,7 +5,11 @@ use crate::{
 };
 
 use clap::{Parser, Subcommand};
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    io,
+    path::PathBuf,
+    process::{ExitCode, Stdio},
+};
 
 mod cmd;
 mod error;
@@ -13,10 +17,13 @@ mod launch;
 mod platform;
 mod profiles;
 
+const ZEN_CMD: &str = "ZEN_CMD";
+const ZEN_PROFILES_DIR: &str = "ZEN_PROFILES_DIR";
+
 /// Opening and switching between Zen instances
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
-// todo: mention env-vars
+#[command(after_help = env_help())]
 struct Args {
     /// Profile name
     name: Option<String>, // ! this can't be required!
@@ -46,6 +53,20 @@ enum Commands {
     },
 }
 
+fn env_help() -> String {
+    let styles = clap::builder::Styles::default();
+    let h = styles.get_header();
+    let l = styles.get_literal();
+    format!(
+        "\
+{h}Environment variables:{h:#}
+  {l}{ZEN_CMD}{l:#}           Command that launches Zen, e.g. \"flatpak run app.zen_browser.zen\"
+  {l}{ZEN_PROFILES_DIR}{l:#}  Directory containing Zen's profiles.ini
+
+Set both to skip install detection; setting only one is an error."
+    )
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -57,7 +78,7 @@ fn main() -> ExitCode {
 }
 
 fn get_zen_cmd() -> Result<Option<ZenCmd>> {
-    std::env::var_os("ZEN_CMD")
+    std::env::var_os(ZEN_CMD)
         .filter(|s| !s.is_empty())
         .map(|s| {
             s.to_str()
@@ -68,9 +89,9 @@ fn get_zen_cmd() -> Result<Option<ZenCmd>> {
 }
 
 fn get_profiles_dir() -> Option<PathBuf> {
-    std::env::var_os("ZEN_PROFILES_DIR")
+    std::env::var_os(ZEN_PROFILES_DIR)
         .filter(|s| !s.is_empty())
-        .map(|s| PathBuf::from(s))
+        .map(PathBuf::from)
 }
 
 fn run() -> Result<()> {
@@ -98,11 +119,11 @@ fn run() -> Result<()> {
                             .join(" ");
                         eprintln!("{line}");
                     } else {
-                        let out = cmd.output()?;
-                        if !out.status.success() {
-                            return Err(Error::LaunchFailed(
-                                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-                            ));
+                        if let Err(e) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+                            return Err(match e.kind() {
+                                io::ErrorKind::NotFound => Error::CommandNotFound(z.cmd.program),
+                                _ => Error::LaunchFailed(e.to_string()),
+                            });
                         }
 
                         if args.verbose {

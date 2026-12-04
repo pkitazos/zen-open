@@ -17,7 +17,7 @@ pub enum Error {
     #[error("{missing} is not set: ZEN_CMD and ZEN_PROFILES_DIR must be set together")]
     PartialOverride { missing: &'static str },
 
-    #[error("ZEN_CMD program {0:?} not found")]
+    #[error("Zen command {0:?} not found")]
     CommandNotFound(OsString),
 
     #[error("no Zen install found. Set ZEN_CMD and ZEN_PROFILES_DIR to point zen-open at one")]

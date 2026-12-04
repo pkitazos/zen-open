@@ -3,7 +3,7 @@ use std::{ffi::OsString, process::Command};
 use crate::error::Error;
 use crate::profiles::Profile;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ZenCmd {
     pub program: OsString,
     pub args: Vec<OsString>,

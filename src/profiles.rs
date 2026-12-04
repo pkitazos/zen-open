@@ -105,7 +105,7 @@ pub fn parse(text: &str, zen_dir: &Path) -> Result<(Vec<Profile>, Option<usize>)
 mod tests {
     use super::*;
 
-    const INI: &'static str = "\
+    const INI: &str = "\
 [Profile1]
 Name=P2
 IsRelative=1

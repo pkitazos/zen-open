@@ -11,6 +11,7 @@ use crate::{
     launch::ZenCmd,
 };
 
+#[derive(Debug, Clone)]
 pub struct Install {
     pub cmd: ZenCmd,
     pub profiles_dir: PathBuf,
@@ -125,3 +126,104 @@ fn flatpak_check(home: &Path) -> Option<Install> {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 compile_error!("zen-open supports macOS and Linux only");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    // a program that's definitely (probably) on PATH on both macOS and Linux
+    fn real_cmd() -> ZenCmd {
+        ZenCmd {
+            program: "sh".into(),
+            args: Vec::new(),
+        }
+    }
+
+    fn missing_cmd() -> ZenCmd {
+        ZenCmd {
+            program: "zen-open-test-no-such-binary".into(),
+            args: Vec::new(),
+        }
+    }
+
+    /// A temp profiles dir, with or without a `profiles.ini` in it.
+    fn profiles_dir(with_ini: bool) -> TempDir {
+        let dir = TempDir::new().unwrap();
+        if with_ini {
+            std::fs::write(dir.path().join("profiles.ini"), "").unwrap();
+        }
+        dir
+    }
+
+    // -- both overrides set
+
+    #[test]
+    fn override_ok() {
+        let dir = profiles_dir(true);
+        let install = resolve(Some(real_cmd()), Some(dir.path().to_path_buf())).unwrap();
+
+        assert_eq!(install.cmd, real_cmd());
+        assert_eq!(install.profiles_dir, dir.path());
+    }
+
+    #[test]
+    fn override_cmd_absolute_path() {
+        let cmd = ZenCmd {
+            program: "/bin/sh".into(),
+            args: Vec::new(),
+        };
+        let dir = profiles_dir(true);
+        let install = resolve(Some(cmd.clone()), Some(dir.path().to_path_buf())).unwrap();
+
+        assert_eq!(install.cmd, cmd);
+    }
+
+    #[test]
+    fn override_cmd_not_on_path() {
+        let dir = profiles_dir(true);
+        let err = resolve(Some(missing_cmd()), Some(dir.path().to_path_buf())).unwrap_err();
+
+        assert!(matches!(err, Error::CommandNotFound(p) if p == missing_cmd().program));
+    }
+
+    #[test]
+    fn override_dir_without_ini() {
+        let dir = profiles_dir(false);
+        let err = resolve(Some(real_cmd()), Some(dir.path().to_path_buf())).unwrap_err();
+
+        assert!(matches!(err, Error::IniNotFound(p) if p == dir.path().join("profiles.ini")));
+    }
+
+    #[test]
+    fn override_dir_does_not_exist() {
+        // keep the TempDir alive so `missing` is inside a real dir that's guaranteed not to have it
+        let dir = profiles_dir(false);
+        let missing = dir.path().join("missing");
+        let err = resolve(Some(real_cmd()), Some(missing.clone())).unwrap_err();
+
+        assert!(matches!(err, Error::IniNotFound(p) if p == missing.join("profiles.ini")));
+    }
+
+    // -- only one override set
+
+    #[test]
+    fn only_cmd_set() {
+        let err = resolve(Some(real_cmd()), None).unwrap_err();
+
+        assert!(matches!(
+            err,
+            Error::PartialOverride {
+                missing: "ZEN_PROFILES_DIR"
+            }
+        ));
+    }
+
+    #[test]
+    fn only_dir_set() {
+        let dir = profiles_dir(true);
+        let err = resolve(None, Some(dir.path().to_path_buf())).unwrap_err();
+
+        assert!(matches!(err, Error::PartialOverride { missing: "ZEN_CMD" }));
+    }
+}

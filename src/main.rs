@@ -25,8 +25,14 @@ const ZEN_PROFILES_DIR: &str = "ZEN_PROFILES_DIR";
 #[command(version, about, long_about = None)]
 #[command(after_help = env_help())]
 struct Args {
-    /// Profile name
-    name: Option<String>, // ! this can't be required!
+    /// Profile to open (default: the profile Zen marks as default)
+    #[arg(
+        short = 'p',
+        long = "profile",
+        visible_short_alias = 'P',
+        value_name = "NAME"
+    )]
+    profile: Option<String>,
 
     /// URLs to open (optional)
     url: Vec<String>,
@@ -105,38 +111,38 @@ fn run() -> Result<()> {
     match args.command {
         Some(Commands::List { json }) => cmd::list::run(&z.profiles_dir, json),
         None => {
-            match &args.name {
-                Some(name) => {
-                    let p = profiles::load(&z.profiles_dir).and_then(|(ps, _)| find(name, ps))?;
+            let (mut ps, idx) = profiles::load(&z.profiles_dir)?;
 
-                    let mut cmd = launch::build_argv(&z.cmd, &p, &args.url);
+            let p = match (&args.profile, idx) {
+                (Some(name), _) => find(name, ps)?,
+                (None, Some(i)) => ps.swap_remove(i),
+                (None, None) => return Err(Error::NoProfile),
+            };
 
-                    if args.dry_run {
-                        let line = std::iter::once(cmd.get_program())
-                            .chain(cmd.get_args())
-                            .map(|s| format!("{s:?}"))
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        eprintln!("{line}");
-                    } else {
-                        if let Err(e) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-                            return Err(match e.kind() {
-                                io::ErrorKind::NotFound => Error::CommandNotFound(z.cmd.program),
-                                _ => Error::LaunchFailed(e.to_string()),
-                            });
-                        }
+            let mut cmd = launch::build_argv(&z.cmd, &p, &args.url);
 
-                        if args.verbose {
-                            match args.url.as_slice() {
-                                [] => eprintln!("Opening {}", p.name),
-                                [url] => eprintln!("Opening {url} in {}", p.name),
-                                urls => eprintln!("Opening {} URLs in {}", urls.len(), p.name),
-                            }
-                        }
+            if args.dry_run {
+                let line = std::iter::once(cmd.get_program())
+                    .chain(cmd.get_args())
+                    .map(|s| format!("{s:?}"))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                eprintln!("{line}");
+            } else {
+                if let Err(e) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+                    return Err(match e.kind() {
+                        io::ErrorKind::NotFound => Error::CommandNotFound(z.cmd.program),
+                        _ => Error::LaunchFailed(e.to_string()),
+                    });
+                }
+
+                if args.verbose {
+                    match args.url.as_slice() {
+                        [] => eprintln!("Opening {}", p.name),
+                        [url] => eprintln!("Opening {url} in {}", p.name),
+                        urls => eprintln!("Opening {} URLs in {}", urls.len(), p.name),
                     }
                 }
-                // todo: fall back to the default profile when none is given
-                None => return Err(Error::NoProfile),
             }
             Ok(())
         }

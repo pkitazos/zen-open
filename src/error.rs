@@ -8,7 +8,9 @@ pub enum Error {
         available: Vec<String>,
     },
 
-    #[error("no profile given. Usage: zen-open <profile> [URL...] or zen-open list")]
+    #[error(
+        "no profile given and profiles.ini marks none as default. Pass one with -p <NAME> (see zen-open list)"
+    )]
     NoProfile,
 
     #[error("invalid ZEN_CMD: {0}")]

@@ -2,6 +2,7 @@ use crate::{
     error::{Error, Result},
     launch::ZenCmd,
     profiles::find,
+    url::Url,
 };
 
 use clap::{Parser, Subcommand};
@@ -16,6 +17,7 @@ mod error;
 mod launch;
 mod platform;
 mod profiles;
+mod url;
 
 const ZEN_CMD: &str = "ZEN_CMD";
 const ZEN_PROFILES_DIR: &str = "ZEN_PROFILES_DIR";
@@ -24,6 +26,7 @@ const ZEN_PROFILES_DIR: &str = "ZEN_PROFILES_DIR";
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 #[command(after_help = env_help())]
+#[command(args_conflicts_with_subcommands = true)]
 struct Args {
     /// Profile to open (default: the profile Zen marks as default)
     #[arg(
@@ -35,7 +38,7 @@ struct Args {
     profile: Option<String>,
 
     /// URLs to open (optional)
-    url: Vec<String>,
+    url: Vec<Url>,
 
     #[command(subcommand)]
     command: Option<Commands>,

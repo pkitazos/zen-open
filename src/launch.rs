@@ -2,6 +2,7 @@ use std::{ffi::OsString, process::Command};
 
 use crate::error::Error;
 use crate::profiles::Profile;
+use crate::url::Url;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ZenCmd {
@@ -32,7 +33,7 @@ impl From<&ZenCmd> for Command {
     }
 }
 
-pub fn build_argv(zen: &ZenCmd, profile: &Profile, urls: &[String]) -> Command {
+pub fn build_argv(zen: &ZenCmd, profile: &Profile, urls: &[Url]) -> Command {
     let mut cmd: Command = zen.into();
     cmd.arg("-P");
     cmd.arg(&profile.name);
@@ -59,7 +60,10 @@ mod tests {
             name: "P2".to_string(),
             path: PathBuf::from("/zen/Profiles/abcd1234.P2"),
         };
-        let urls = vec!["https://a.com".to_string(), "https://b.com".to_string()];
+        let urls: Vec<Url> = vec![
+            "https://a.com".parse().unwrap(),
+            "https://b.com".parse().unwrap(),
+        ];
 
         let cmd = build_argv(&zen_cmd(), &profile, &urls);
 

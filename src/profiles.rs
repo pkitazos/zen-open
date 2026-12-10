@@ -2,27 +2,12 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use ini::Ini;
-use serde::Serialize;
-
-// [x] locate the file
-// [x] parse it
-// [x] resolve relative paths
-// [x] apply the Install-section default
-// [x] match names case-insensitively
 
 #[derive(Debug, Clone)]
 pub struct Profile {
     pub name: String,
     /// already resolved
     pub path: PathBuf,
-}
-
-#[derive(Serialize)]
-pub struct ProfileView<'a> {
-    pub name: &'a str,
-    pub path: &'a Path,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default: Option<bool>,
 }
 
 pub fn find(name: &str, mut profiles: Vec<Profile>) -> Result<Profile> {

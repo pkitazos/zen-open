@@ -54,9 +54,15 @@ struct Args {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// lists available profiles
+    /// Lists available profiles and marks the default and any that are running
+    ///
+    /// Output depends on where it goes:
+    ///   terminal   names with their tags
+    ///   piped      names only, one per line
+    ///   --json     JSON, either way
+    #[command(verbatim_doc_comment)]
     List {
-        /// formats output as json
+        /// Print as JSON
         #[arg(long)]
         json: bool,
     },

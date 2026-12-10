@@ -1,3 +1,4 @@
+use crate::NAME;
 use std::{ffi::OsString, io, path::PathBuf};
 
 #[derive(Debug, thiserror::Error)]
@@ -9,7 +10,7 @@ pub enum Error {
     },
 
     #[error(
-        "no profile given and profiles.ini marks none as default. Pass one with -p <NAME> (see zen-open list)"
+        "no profile given and profiles.ini marks none as default. Pass one with -p <NAME> (see {NAME} list)"
     )]
     NoProfile,
 
@@ -22,7 +23,7 @@ pub enum Error {
     #[error("Zen command {0:?} not found")]
     CommandNotFound(OsString),
 
-    #[error("no Zen install found. Set ZEN_CMD and ZEN_PROFILES_DIR to point zen-open at one")]
+    #[error("no Zen install found. Set ZEN_CMD and ZEN_PROFILES_DIR to point {NAME} at one")]
     NoInstallFound,
 
     #[error("profiles.ini not found at {0}")]

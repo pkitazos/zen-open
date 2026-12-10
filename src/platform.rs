@@ -125,7 +125,10 @@ fn flatpak_check(home: &Path) -> Option<Install> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-compile_error!("zen-open supports macOS and Linux only");
+compile_error!(concat!(
+    env!("CARGO_PKG_NAME"),
+    " supports macOS and Linux only"
+));
 
 #[cfg(test)]
 mod tests {
@@ -142,7 +145,7 @@ mod tests {
 
     fn missing_cmd() -> ZenCmd {
         ZenCmd {
-            program: "zen-open-test-no-such-binary".into(),
+            program: "zendo-test-no-such-binary".into(),
             args: Vec::new(),
         }
     }

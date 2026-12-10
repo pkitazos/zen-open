@@ -21,6 +21,7 @@ mod url;
 
 const ZEN_CMD: &str = "ZEN_CMD";
 const ZEN_PROFILES_DIR: &str = "ZEN_PROFILES_DIR";
+const NAME: &str = env!("CARGO_PKG_NAME");
 
 /// Opening and switching between Zen instances
 #[derive(Parser)]
@@ -86,7 +87,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("zen-open: {e}");
+            eprintln!("{NAME}: {e}");
             ExitCode::from(e.exit_code())
         }
     }

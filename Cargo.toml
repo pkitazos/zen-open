@@ -1,6 +1,6 @@
 [package]
-name = "zen-open"
-version = "0.1.0"
+name = "zendo"
+version = "0.0.1"
 edition = "2024"
 
 [dependencies]

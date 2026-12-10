@@ -1,0 +1,17 @@
+# Makes zen-pick the handler for web links clicked in other apps.
+#
+# Install as ~/.local/share/applications/zen-pick.desktop, then point
+# x-scheme-handler/http and x-scheme-handler/https at zen-pick.desktop in
+# ~/.config/mimeapps.list (or run:
+#   xdg-mime default zen-pick.desktop x-scheme-handler/http x-scheme-handler/https).
+#
+# Exec needs the full path to zen-pick: .desktop files don't expand ~ or $HOME,
+# and an Exec program that doesn't exist makes the entry silently ignored.
+
+[Desktop Entry]
+Type=Application
+Name=Zen (pick profile)
+Exec=/home/USER/.local/bin/zen-pick --url %u
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+NoDisplay=true
+Terminal=false

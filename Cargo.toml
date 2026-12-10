@@ -2,6 +2,12 @@
 name = "zendo"
 version = "0.0.1"
 edition = "2024"
+description = "Open Zen browser profiles, and URLs in a chosen profile, from any launcher"
+repository = "https://github.com/pkitazos/zendo"
+license = "MIT"
+keywords = ["zen", "browser", "profiles", "launcher", "cli"]
+categories = ["command-line-utilities"]
+include = ["src/**/*", "LICENSE"]
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive", "env"] }

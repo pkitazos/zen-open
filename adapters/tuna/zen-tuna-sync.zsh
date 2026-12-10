@@ -55,6 +55,7 @@ $marker
 # @tuna.name $2
 # @tuna.subtitle Open in Zen, optionally with a URL
 # @tuna.input arguments
+# @tuna.icon bundle-id:app.zen-browser.zen
 $3
 EOF
   chmod +x "$file"

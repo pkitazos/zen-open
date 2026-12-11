@@ -43,10 +43,11 @@ pub fn parse(text: &str, zen_dir: &Path) -> Result<(Vec<Profile>, Option<usize>)
     let ini = Ini::load_from_str_opt(text, opt).map_err(|e| Error::MalformedIni(e.to_string()))?;
 
     let mut default_profile: Option<PathBuf> = None;
-    let mut legacy_default: Option<usize> = None;
-    let mut profiles = Vec::new();
+    let mut profiles: Vec<(Option<usize>, bool, Profile)> = Vec::new();
+
     for (section, props) in ini.iter() {
         let Some(section) = section else { continue };
+
         if section.starts_with("Install") {
             let Some(default_value) = props.get("Default") else {
                 continue;
@@ -57,33 +58,45 @@ pub fn parse(text: &str, zen_dir: &Path) -> Result<(Vec<Profile>, Option<usize>)
             }
             continue;
         }
-        if !section.starts_with("Profile") {
+
+        let Some(suffix) = section.strip_prefix("Profile") else {
             continue;
-        }
+        };
+
         let (Some(name), Some(path)) = (props.get("Name"), props.get("Path")) else {
             continue; // for now just ignore bad entries
         };
+
+        let n = suffix.parse::<usize>().ok();
+
         let path = if props.get("IsRelative") == Some("1") {
             zen_dir.join(path)
         } else {
             PathBuf::from(path)
         };
+
         // legacy default marker, used only when no Install section matches
-        if legacy_default.is_none() && props.get("Default") == Some("1") {
-            legacy_default = Some(profiles.len());
-        }
-        profiles.push(Profile {
+        let is_legacy_default = props.get("Default") == Some("1");
+
+        let profile = Profile {
             name: name.to_string(),
             path,
-        });
+        };
+
+        profiles.push((n, is_legacy_default, profile));
     }
+
+    profiles.sort_by_key(|(n, _, _)| (n.is_none(), *n));
 
     // prefer the Install section's default, fall back to `Default=1`, else no default
     let default_index = default_profile
-        .and_then(|path| profiles.iter().position(|p| p.path == path))
-        .or(legacy_default);
+        .and_then(|path| profiles.iter().position(|(_, _, p)| p.path == path))
+        .or_else(|| profiles.iter().position(|(_, is_default, _)| *is_default));
 
-    Ok((profiles, default_index))
+    Ok((
+        profiles.into_iter().map(|(_, _, p)| p).collect(),
+        default_index,
+    ))
 }
 
 #[cfg(test)]
@@ -129,12 +142,12 @@ Version=2
     fn default_from_install_section_only() {
         let (profiles, default_idx) = parse_ok(INI);
 
-        assert_eq!(names(&profiles), ["P2", "P1"]);
+        assert_eq!(names(&profiles), ["P1", "P2"]);
         assert_eq!(
-            profiles[1].path,
+            profiles[0].path,
             PathBuf::from("/zen/Profiles/wxyz5678.Default (release)")
         );
-        assert_eq!(default_idx, Some(1));
+        assert_eq!(default_idx, Some(0));
     }
 
     // -- defaults
@@ -357,6 +370,76 @@ Default=wxyz5678.P2
         assert_eq!(default_idx, Some(1));
     }
 
+    // -- ordering
+    // a gap in the numbering is handled
+    #[test]
+    fn gap_in_numbering_kept() {
+        let ini = "\
+[Profile2]
+Name=P3
+IsRelative=1
+Path=Profiles/P3
+
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+";
+        let (profiles, _) = parse_ok(ini);
+
+        assert_eq!(names(&profiles), ["P1", "P3"]);
+    }
+
+    // unnumbered `Profile*` sections go last, in file order
+    #[test]
+    fn unnumbered_profiles_last_in_file_order() {
+        let ini = "\
+[ProfileB]
+Name=B
+IsRelative=1
+Path=Profiles/B
+
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+
+[ProfileA]
+Name=A
+IsRelative=1
+Path=Profiles/A
+
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+";
+        let (profiles, _) = parse_ok(ini);
+
+        assert_eq!(names(&profiles), ["P1", "P2", "B", "A"]);
+    }
+
+    // legacy `Default=1` still marks the correct profile after sorting
+    #[test]
+    fn legacy_default_follows_sort() {
+        let ini = "\
+[Profile1]
+Name=P2
+IsRelative=1
+Path=Profiles/P2
+Default=1
+
+[Profile0]
+Name=P1
+IsRelative=1
+Path=Profiles/P1
+";
+        let (profiles, default_idx) = parse_ok(ini);
+
+        assert_eq!(names(&profiles), ["P1", "P2"]);
+        assert_eq!(default_idx, Some(1));
+    }
+
     // -- robustness
     const BROKEN_INI: &str = "\
 [General]
@@ -446,7 +529,7 @@ Path=C:\Users\me\P2
 
         assert!(matches!(
             find("P3", profiles).unwrap_err(),
-            Error::UnknownProfile { name, available } if name == "P3" && available == ["P2", "P1"]
+            Error::UnknownProfile { name, available } if name == "P3" && available == ["P1", "P2"]
         ));
     }
 
